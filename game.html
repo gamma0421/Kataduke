@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>呪いの美術館 - 難易度調整版</title>
+    <style>
+        body { margin: 0; background: #1a1a1a; color: white; display: flex; height: 100vh; justify-content: center; align-items: center; font-family: sans-serif; }
+        #game-area { position: relative; width: 800px; height: 600px; border: 1px solid #444; overflow: hidden; }
+        @keyframes shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-10px, -10px); } 75% { transform: translate(10px, 10px); } }
+        .shake-body { animation: shake 0.2s 3; }
+        @keyframes flash-blue { 0% { background: #1a1a1a; } 50% { background: #08f; } 100% { background: #1a1a1a; } }
+        .flash-blue { animation: flash-blue 0.3s; }
+        @keyframes flash-green { 0% { background: #1a1a1a; } 50% { background: #0f0; } 100% { background: #1a1a1a; } }
+        .flash-green { animation: flash-green 0.3s; }
+        .grid-container { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 10px; width: 240px; height: 320px; position: absolute; right: 50px; top: 100px; z-index: 10; }
+        .item { width: 70px; height: 70px; background: #333; border: 2px solid #555; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; transition: 0.1s; }
+        .empty { background: transparent; border: none; cursor: default; }
+        #rhythm-bar { width: 80px; height: 500px; background: #111; position: absolute; left: 300px; top: 50px; border: 2px solid #333; z-index: 5; }
+        #judge-line { position: absolute; bottom: 15%; width: 100%; height: 6px; background: #f00; z-index: 20; }
+        .note { position: absolute; left: 20px; width: 40px; height: 20px; background: #0af; z-index: 10; }
+        #beta { position: absolute; bottom: 0; left: 0; height: 400px; z-index: 1; transition: 0.2s; }
+        #comment { position: absolute; bottom: 20px; left: 150px; width: 300px; background: #000; padding: 10px; border: 1px solid #777; z-index: 20; }
+        #status { position: absolute; top: 20px; right: 20px; font-size: 1.5rem; color: #ffcc00; z-index: 20; }
+        #message { position: absolute; top: 40%; left: 40%; font-size: 3rem; font-weight: bold; z-index: 100; pointer-events: none; text-shadow: 0 0 10px #000; }
+    </style>
+</head>
+<body>
+    <div id="game-area">
+        <div id="status">ミス残り: <span id="lives">12</span></div>
+        <div id="message"></div>
+        <img id="beta" src="photo/beta_normal.png" alt="べーた">
+        <div id="comment">パーフェクトで回復よ。10個でいいわ、さっさと片付けなさい。</div>
+        <div id="rhythm-bar"><div id="judge-line"></div></div>
+        <div id="grid-right" class="grid-container"></div>
+    </div>
+    <script>
+        const answerOrder = ['か', 'さ', 'い', 'く', 'う', 'し', 'え', 'あ', 'こ', 'お'];
+        const comments = {
+            perfect: ["完璧ね。今の調子よ。", "いいわ、その集中力。", "さすがね。"],
+            nice: ["悪くないわ。", "次もその調子で。", "……ふうん、やるじゃない。"],
+            bad: ["何をやっているの！", "集中しなさい！", "あんた、壊れる気？"]
+        };
+        let currentStep = 0;
+        let lives = 12;
+        let activeNotes = [];
+        let gameActive = true;
+
+        function triggerEnding() {
+            gameActive = false;
+            document.getElementById('game-area').innerHTML = '<iframe src="ending.html" style="width:100%; height:100%; border:none;"></iframe>';
+        }
+        function showMessage(text, color, effect, type) {
+            const msg = document.getElementById('message');
+            msg.innerText = text; msg.style.color = color;
+            document.getElementById('comment').innerText = comments[type][Math.floor(Math.random() * comments[type].length)];
+            if(effect) document.getElementById('game-area').classList.add(effect);
+            setTimeout(() => {
+                msg.innerText = '';
+                if(effect) document.getElementById('game-area').classList.remove(effect);
+            }, 400);
+        }
+        function triggerFail() {
+            if(!gameActive) return;
+            lives--;
+            document.getElementById('lives').innerText = lives;
+            document.getElementById('game-area').classList.add('shake-body');
+            document.getElementById('beta').src = 'photo/beta_angry.png';
+            showMessage("BAD", "#f00", "", "bad");
+            setTimeout(() => {
+                document.getElementById('game-area').classList.remove('shake-body');
+                document.getElementById('beta').src = 'photo/beta_normal.png';
+            }, 600);
+            if (lives <= 0) { gameActive = false; alert("ゲームオーバー"); location.reload(); }
+        }
+        function spawnNote() {
+            if(!gameActive || currentStep >= answerOrder.length) return;
+            const note = document.createElement('div');
+            note.className = 'note';
+            note.style.top = '0px';
+            document.getElementById('rhythm-bar').appendChild(note);
+            activeNotes.push(note);
+            const animate = () => {
+                if(!gameActive) return;
+                let pos = parseFloat(note.style.top);
+                pos += 3;
+                note.style.top = pos + 'px';
+                if (pos > 480) { 
+                    if(activeNotes.includes(note)) {
+                        activeNotes.shift();
+                        note.remove();
+                        triggerFail();
+                    }
+                } else { requestAnimationFrame(animate); }
+            };
+            requestAnimationFrame(animate);
+            setTimeout(spawnNote, 1500);
+        }
+        function renderGrids() {
+            const container = document.getElementById('grid-right');
+            container.innerHTML = '';
+            if(currentStep >= answerOrder.length) { triggerEnding(); return; }
+            let remaining = answerOrder.slice(currentStep);
+            let display = [...remaining, ...Array(10 - remaining.length).fill(null)].sort(() => Math.random() - 0.5);
+            display.forEach(char => {
+                const div = document.createElement('div');
+                if (char === null) div.className = 'item empty';
+                else {
+                    div.className = 'item'; div.innerText = char;
+                    div.onclick = () => {
+                        if(!gameActive) return;
+                        const note = activeNotes[0];
+                        if (!note) { triggerFail(); return; }
+                        const noteY = parseFloat(note.style.top);
+                        const diff = Math.abs(noteY - 420);
+                        if (char === answerOrder[currentStep] && diff < 80) {
+                            activeNotes.shift();
+                            note.remove();
+                            if (diff < 20) { showMessage("PERFECT！", "#0cf", "flash-blue", "perfect"); if(lives < 12) lives++; }
+                            else { showMessage("NICE！", "#0f0", "flash-green", "nice"); }
+                            document.getElementById('lives').innerText = lives;
+                            currentStep++;
+                            renderGrids();
+                        } else { triggerFail(); }
+                    };
+                }
+                container.appendChild(div);
+            });
+        }
+        renderGrids(); 
+        spawnNote();
+    </script>
+</body>
+</html>
